@@ -8,7 +8,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" href="../favicon.png">
   <link rel="apple-touch-icon" href="../icones/apple-touch-icon.png">
-  <script src="../config.js?v=0.3.0"></script>
+  <script src="../config.js?v=0.4.0"></script>
   <meta name="description" content="Agende seu atendimento de massoterapia com Jéssika Helloisa.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -756,7 +756,8 @@ var U = (function () {
     } },
       U.field('Nome completo', nome), U.field('WhatsApp', wa), U.field('Telefone (se for outro número)', tel), pot,
       h('label', { class: 'check' }, ok, h('span', null, 'Autorizo receber lembretes do atendimento pelo WhatsApp (um dia antes e no dia).')),
-      h('p', { class: 'xs muted' }, 'Seus dados são usados apenas para o agendamento e o contato sobre o atendimento, conforme a LGPD.'),
+      h('p', { class: 'xs muted' }, 'Seus dados são usados apenas para o agendamento e o contato sobre o atendimento, conforme a LGPD. ',
+        h('a', { href: 'privacidade.html', target: '_blank', rel: 'noopener' }, 'Política de privacidade')),
       errBox, h('div', { class: 'actionbar' }, btn));
     U.mount(app, h('section', { class: 'flow' },
       h('div', null, h('h1', null, 'Seus dados'), h('p', { class: 'lead' }, 'Só o necessário para confirmar e lembrar você do horário.')),
@@ -808,7 +809,8 @@ var U = (function () {
       var cf = info.config;
       U.mount(document.getElementById('foot'), h('div', { class: 'container' },
         h('span', null, '© ' + new Date().getFullYear() + ' ' + cf.nome_profissional + ' · ' + cf.titulo_profissional),
-        h('span', null, [cf.instagram ? '@' + cf.instagram : '', cf.whatsapp_estudio ? U.phone(cf.whatsapp_estudio) : ''].filter(Boolean).join(' · '))));
+        h('span', null, [cf.instagram ? '@' + cf.instagram : '', cf.whatsapp_estudio ? U.phone(cf.whatsapp_estudio) : ''].filter(Boolean).join(' · '),
+          ' · ', h('a', { href: 'privacidade.html', style: 'color:inherit' }, 'Privacidade'))));
       home();
     }).catch(function (e) {
       U.mount(app, h('div', { class: 'flow' }, h('div', { class: 'card' }, h('p', null, e.message),
