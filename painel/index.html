@@ -8,7 +8,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" href="../favicon.png">
   <link rel="apple-touch-icon" href="../icones/apple-touch-icon.png">
-  <script src="../config.js?v=0.2.0"></script>
+  <script src="../config.js?v=0.3.0"></script>
   <meta name="robots" content="noindex, nofollow">
   <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -270,9 +270,13 @@ window.API = {
   send: function (req) {
     var self = this, cfg = window.APP_CONFIG || {};
     if (cfg.apiUrl) {
-      return fetch(cfg.apiUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(req), redirect: 'follow' })
+      // limite de 45 s: sem resposta, a tela mostra o erro em vez de ficar carregando para sempre
+      var ctl = window.AbortController ? new AbortController() : null;
+      var timer = ctl ? setTimeout(function () { ctl.abort(); }, cfg.timeoutMs || 45000) : null;
+      return fetch(cfg.apiUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(req), redirect: 'follow', signal: ctl ? ctl.signal : undefined })
         .then(function (r) { return r.json(); }, function () { throw self.NET_ERR; })
-        .catch(function (e) { throw e && e.code ? e : self.NET_ERR; });
+        .catch(function (e) { throw e && e.code ? e : self.NET_ERR; })
+        .then(function (r) { clearTimeout(timer); return r; }, function (e) { clearTimeout(timer); throw e; });
     }
     return new Promise(function (resolve, reject) {
       google.script.run.withSuccessHandler(resolve).withFailureHandler(function () { reject(self.NET_ERR); }).api(req);
