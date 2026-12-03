@@ -8,7 +8,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" href="../favicon.png">
   <link rel="apple-touch-icon" href="../icones/apple-touch-icon.png">
-  <script src="../config.js?v=0.4.0"></script>
+  <script src="../config.js?v=0.4.2"></script>
   <meta name="robots" content="noindex, nofollow">
   <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -496,16 +496,21 @@ var Auth = (function () {
   function store(s) { sess = s; try { if (s) sessionStorage.setItem(KEY, JSON.stringify(s)); else sessionStorage.removeItem(KEY); } catch (e) { /* sem storage: só memória */ } }
   function restore() { try { sess = JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch (e) { sess = null; } }
   function post(url, data, form) {
+    // limite de 30 s: sem resposta do Firebase, mostra erro de conexão em vez de travar a tela
+    var ctl = window.AbortController ? new AbortController() : null;
+    var timer = ctl ? setTimeout(function () { ctl.abort(); }, 30000) : null;
     return fetch(url + encodeURIComponent(cfg.apiKey), {
       method: 'POST',
       headers: { 'Content-Type': form ? 'application/x-www-form-urlencoded' : 'application/json' },
-      body: form ? new URLSearchParams(data).toString() : JSON.stringify(data)
+      body: form ? new URLSearchParams(data).toString() : JSON.stringify(data),
+      signal: ctl ? ctl.signal : undefined
     }).then(function (r) {
+      clearTimeout(timer);
       return r.json().catch(function () { return {}; }).then(function (b) {
-        if (!r.ok) { var code = (b.error && b.error.message || '').split(' ')[0]; throw { code: code, message: ERROS[code] || 'Não foi possível entrar. Tente novamente.' }; }
+        if (!r.ok) { var code = (b.error && b.error.message || '').split(' ')[0]; throw { code: code || 'AUTH', message: ERROS[code] || 'Não foi possível entrar. Tente novamente.' }; }
         return b;
       });
-    }, function () { throw { code: 'NETWORK', message: 'Sem conexão. Verifique a internet.' }; });
+    }, function () { clearTimeout(timer); throw { code: 'NETWORK', message: 'Sem conexão. Verifique a internet.' }; });
   }
   function init() {
     return API.call('public.authConfig').then(function (c) { cfg = c; restore(); if (sess) API.token = sess.idToken; return c; });
@@ -522,7 +527,11 @@ var Auth = (function () {
     refreshing = post(cfg.endpoints.refresh, { grant_type: 'refresh_token', refresh_token: sess.refreshToken }, true).then(function (b) {
       store({ idToken: b.id_token, refreshToken: b.refresh_token, exp: Date.now() + Number(b.expires_in || 3600) * 1000 });
       API.token = sess.idToken; refreshing = null;
-    }, function (e) { refreshing = null; logout(); throw { code: 'UNAUTHORIZED', message: 'Sessão expirada. Faça login novamente.' }; });
+    }, function (e) {
+      refreshing = null;
+      if (e && e.code === 'NETWORK') throw e;               // queda de internet: mantém a sessão para tentar de novo
+      logout(); throw { code: 'UNAUTHORIZED', message: 'Sessão expirada. Faça login novamente.' };
+    });
     return refreshing;
   }
   function ensure() { return sess && sess.exp - Date.now() < 5 * 60 * 1000 ? refresh() : Promise.resolve(); }
@@ -1500,12 +1509,23 @@ var Auth = (function () {
     go('dashboard');
   }
   API.beforeCall = function () { return Auth.ensure(); };
-  API.onAuthError = function () { return Auth.refresh().catch(function (e) { loginScreen('Sessão expirada. Faça login novamente.'); throw e; }); };
-  U.mount(root, U.loading());
-  Auth.init().then(function () {
-    if (!Auth.hasSession()) return loginScreen();
-    return call('admin.me').then(function (u) { ME = u; boot(); }, function () { Auth.logout(); loginScreen(); });
-  }).catch(function (e) { U.mount(root, h('div', { class: 'login-wrap' }, h('div', { class: 'card' }, e.message))); });
+  API.onAuthError = function () { return Auth.refresh().catch(function (e) { if (e.code !== 'NETWORK') loginScreen('Sessão expirada. Faça login novamente.'); throw e; }); };
+  function falhaInicio(e) {
+    U.mount(root, h('div', { class: 'login-wrap' }, h('div', { class: 'card stack center', role: 'alert' },
+      h('p', null, (e && e.message) || 'Não foi possível abrir o painel.'),
+      h('button', { class: 'btn', onclick: iniciar }, 'Tentar novamente'))));
+  }
+  function iniciar() {
+    U.mount(root, U.loading());
+    Auth.init().then(function () {
+      if (!Auth.hasSession()) return loginScreen();
+      return call('admin.me').then(function (u) { ME = u; boot(); }, function (e) {
+        if (e && e.code === 'NETWORK') return falhaInicio(e);   // sem internet: não desconecta
+        Auth.logout(); loginScreen();
+      });
+    }).catch(falhaInicio);
+  }
+  iniciar();
 })();
 </script>
 
